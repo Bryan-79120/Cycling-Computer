@@ -9,11 +9,14 @@ import {
   type Sensor,
   type Settings,
 } from "./model";
+import { courseFor, follow, circuitFrom } from "./course";
+import type { Route } from "./model";
 import { record } from "./storage";
 export function useSession(
   settings: Settings,
   track: { current: Point[] },
-  changed: (r: Ride) => void,
+  selected: Route | undefined,
+  changed: (r: Ride, circuit?: Route) => void,
   fail: (reason: unknown) => void,
 ) {
   const [ride, setRide] = useState<Ride>();
@@ -21,6 +24,7 @@ export function useSession(
   const [status, setStatus] = useState("Check GPS");
   const [now, setNow] = useState(Date.now);
   const [wake, setWake] = useState(false);
+  const course = useRef<ReturnType<typeof courseFor>>(undefined);
   const current = useRef<Ride>(undefined);
   const sensor = useRef<Sensor>({});
   const timestamps = useRef<Partial<Record<keyof Sensor, number>>>({});
@@ -47,11 +51,16 @@ export function useSession(
     queue.current = queue.current
       .then(async () => {
         if (blocked.current) return;
-        await record(next, prev);
+        const circuit =
+          next.state === "finished" && next.recordCircuit
+            ? circuitFrom(next, track.current)
+            : undefined;
+        await record(next, prev, circuit);
         if (next.state === "finished") {
           current.current = undefined;
           setRide(undefined);
-          changed(next);
+          changed(next, circuit);
+          course.current = undefined;
           stopGPS();
         }
       })
@@ -100,7 +109,11 @@ export function useSession(
         const r = current.current;
         if (r && !blocked.current) {
           const next = sample(r, f, prefs.current, liveSensors());
-          if (next !== r) save(next, r);
+          if (next !== r) {
+            if (course.current && next.count !== r.count && next.last)
+              next.progress = follow(course.current, next.last, r.progress);
+            save(next, r);
+          }
         }
       },
       (e) => {
@@ -129,11 +142,13 @@ export function useSession(
   }
   function begin(r: Ride) {
     if (current.current || blocked.current) return;
+    course.current = selected ? courseFor(selected) : undefined;
     save(r);
     gps();
   }
-  function recover(r: Ride) {
+  function recover(r: Ride, route?: Route) {
     if (current.current) return;
+    course.current = route ? courseFor(route) : undefined;
     if (r.state === "recording" || r.automatic)
       save({ ...transition(r, "paused", r.updated), automatic: false }, r);
     else {
@@ -189,6 +204,7 @@ export function useSession(
   const fresh = fix && now - fix.t < 15000 ? fix : undefined;
   return {
     ride,
+    course: course.current,
     fix: fresh,
     now,
     wake,

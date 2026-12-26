@@ -15,6 +15,10 @@ import {
   Plus,
   MapPinned,
   LocateFixed,
+  Trophy,
+  Repeat,
+  Navigation as Compass,
+  Zap,
 } from "lucide-react";
 import {
   defaults,
@@ -24,6 +28,7 @@ import {
   start,
   timer,
   elapsed,
+  energy,
   average,
   type Ride,
   type Point,
@@ -33,13 +38,19 @@ import {
 import { useSession } from "./session";
 import * as db from "./storage";
 import { connect, type Device } from "./sensors";
-import { download, gpx, length, parseGPX, remaining } from "./routes";
+import { download, gpx, length, parseGPX } from "./routes";
 import { MapView } from "./Map";
 import { Totals, Rows, History, Detail } from "./Activity";
 import { Preferences } from "./Settings";
 import { Coach, CoachCard } from "./Coach";
 import { training } from "./training";
 import type { Feeling } from "./plan";
+import { Awards, Workouts, WorkoutPreview } from "./TrainingCards";
+import { CircuitTimes, Guide, Navigation } from "./Navigation";
+import { Dial } from "./Dial";
+import { awards } from "./awards";
+import { phase, suggestions, type Workout } from "./workouts";
+import { circuitFrom } from "./course";
 import "./style.css";
 
 const tabs = {
@@ -61,6 +72,9 @@ function App() {
   const [detail, setDetail] = useState<Ride>();
   const [selected, select] = useState<Route>();
   const [library, showLibrary] = useState(false);
+  const [medals, showMedals] = useState(false);
+  const [workout, setWorkout] = useState<Workout>();
+  const [navigation, showNavigation] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [ready, setReady] = useState(false);
   const [message, notify] = useState("");
@@ -74,7 +88,15 @@ function App() {
   const session = useSession(
     s,
     track,
-    (r) => {
+    selected,
+    (r, circuit) => {
+      if (circuit) setRoutes((prev) => [circuit, ...prev]);
+      else if (r.recordCircuit)
+        notify(
+          "Ride saved. A circuit needs at least 100 m of connected GPS track.",
+        );
+      setWorkout(undefined);
+      showNavigation(false);
       setRides((prev) => [r, ...prev.filter((x) => x.id !== r.id)]);
       setTab("History");
       setDetail(r);
@@ -94,9 +116,10 @@ function App() {
     const active = data.rides.find((v) => v.state !== "finished");
     if (active) {
       track.current = await db.points(active.id);
-      select(data.routes.find((x) => x.id === active.route));
+      const route = data.routes.find((x) => x.id === active.route);
+      select(route);
       setRecovery(true);
-      session.recover(active);
+      session.recover(active, route);
     }
     setReady(true);
   }
@@ -109,6 +132,9 @@ function App() {
     setDetail(undefined);
     select(undefined);
     showLibrary(false);
+    showMedals(false);
+    setWorkout(undefined);
+    showNavigation(false);
     window.scrollTo(0, 0);
   }
   async function open(v: Ride) {
@@ -116,7 +142,7 @@ function App() {
     setDetail(v);
     window.scrollTo(0, 0);
   }
-  function begin() {
+  function begin(recordCircuit = false) {
     if (!ready || session.current.current) return;
     if (
       !navigator.geolocation ||
@@ -128,7 +154,21 @@ function App() {
     }
     track.current = [];
     setPage(0);
-    session.begin(start(Date.now(), selected?.id));
+    const ride = start(Date.now(), selected?.id);
+    if (recordCircuit) {
+      const name = prompt("Name your circuit", "My circuit")
+        ?.trim()
+        .slice(0, 100);
+      if (!name) return;
+      ride.name = name;
+      ride.recordCircuit = true;
+    }
+    if (selected?.circuit) ride.name = selected.name;
+    if (workout) {
+      ride.workout = workout;
+      ride.name = workout.name;
+    }
+    session.begin(ride);
     window.scrollTo(0, 0);
   }
   function update(change: Partial<Settings>) {
@@ -194,6 +234,53 @@ function App() {
     ).distance;
   });
   const totals = summary(weekly);
+  const badges = useMemo(
+    () => awards(rides, s.challenges, now),
+    [rides, s.challenges, now],
+  );
+  const todayRides = rides.filter((v) => v.start >= week.Today);
+  const energyData = todayRides
+    .map(energy)
+    .filter((n): n is number => n != null);
+  const todayEnergy = energyData.length
+    ? Math.round(energyData.reduce((a, b) => a + b, 0))
+    : undefined;
+  const awardsButton = (
+    <button
+      className="row route"
+      onClick={() => {
+        showMedals(true);
+        window.scrollTo(0, 0);
+      }}
+    >
+      <span className="badge tone2">
+        <Trophy />
+      </span>
+      <span>
+        Badges & challenges
+        <small>
+          {badges.count} earned ·{" "}
+          {
+            badges.weekly.filter((c) => c.started && !c.earned && !c.expired)
+              .length
+          }{" "}
+          active
+        </small>
+      </span>
+      <ChevronRight />
+    </button>
+  );
+  const recordButton = (
+    <button className="row route" onClick={() => begin(true)} disabled={!ready}>
+      <span className="badge tone1">
+        <Repeat />
+      </span>
+      <span>
+        Record circuit<small>Save this course and compare times</small>
+      </span>
+      <ChevronRight />
+    </button>
+  );
   const gps = (
     <button
       disabled={!!r && !!fix}
@@ -213,7 +300,7 @@ function App() {
     </button>
   );
   const startButton = (
-    <button disabled={!ready} className="primary" onClick={begin}>
+    <button disabled={!ready} className="primary" onClick={() => begin()}>
       <Play size={19} fill="currentColor" />
       Start ride
     </button>
@@ -262,7 +349,17 @@ function App() {
         <h2>Ready to ride?</h2>
         {startButton}
       </section>
-      <CoachCard data={data} feeling={feeling} open={() => reset("Coach")} />
+      <div className="home-pair">
+        <CoachCard data={data} feeling={feeling} open={() => reset("Coach")} />
+        {awardsButton}
+      </div>
+      <Workouts
+        list={suggestions(data, plan, feeling)}
+        choose={(w) => {
+          setWorkout(w);
+          window.scrollTo(0, 0);
+        }}
+      />
       <section className="weekly">
         <div className="bar">
           <h2>This week</h2>
@@ -316,8 +413,14 @@ function App() {
         </div>
       </section>
       <section>
-        <h2>Today</h2>
-        <Totals s={s} rides={rides.filter((v) => v.start >= week.Today)} />
+        <div className="bar">
+          <h2>Today</h2>
+          <small>
+            <Zap size={16} />
+            {todayEnergy ?? "—"} kJ
+          </small>
+        </div>
+        <Totals s={s} rides={todayRides} />
       </section>
       {routeButton}
       <div className="bar">
@@ -336,6 +439,7 @@ function App() {
   const routeList = (
     <>
       <h1>Saved routes</h1>
+      {recordButton}
       <label className="button primary">
         <Plus />
         Import GPX
@@ -354,8 +458,13 @@ function App() {
         <section>
           {routes.map((v) => (
             <button key={v.id} className="row" onClick={() => select(v)}>
-              <Road />
-              <span>{v.name}</span>
+              {v.circuit ? <Repeat /> : <Road />}
+              <span>
+                {v.name}
+                {v.circuit && (
+                  <small>Circuit · {timer(v.circuit.time)} original</small>
+                )}
+              </span>
               {((length(v.line) * u.factor) / 1000).toFixed(1)} {u.d}
               <ChevronRight />
             </button>
@@ -376,7 +485,18 @@ function App() {
         {((length(selected.line) * u.factor) / 1000).toFixed(2)} {u.d}
       </small>
       <MapView line={selected.line} tiles={s.tiles} />
-      {startButton}
+      {selected.circuit ? (
+        <button className="primary" onClick={() => begin()}>
+          <Repeat />
+          Ride circuit
+        </button>
+      ) : (
+        startButton
+      )}
+      <CircuitTimes route={selected} rides={rides} />
+      <Navigation
+        destination={selected.line[0].lat + ", " + selected.line[0].lon}
+      />
       <div className="actions">
         <button onClick={() => gpx(selected.name, selected.line)}>
           Export GPX
@@ -412,10 +532,13 @@ function App() {
         {startButton}
       </section>
       {routeButton}
+      {recordButton}
+      <Navigation />
     </>
   );
   function dashboard(r: Ride) {
     const layout = s.pages[page];
+    const stage = r.workout && phase(r.workout, r.moving);
     const live = r.state === "recording" && fix;
     const speed = live ? (session.live.wheelSpeed ?? r.last?.speed) : undefined;
     const fmt = (v: number | undefined, factor = 1, digits = 0) =>
@@ -442,8 +565,12 @@ function App() {
       "Heart rate": [fmt(session.live.heart), "bpm"],
       Cadence: [fmt(session.live.cadence), "rpm"],
       Power: [fmt(session.live.power), "W"],
+      Energy: [fmt(energy(r)), "kJ"],
     };
-    const guide = selected && fix && remaining(selected.line, fix);
+    const guide = session.course;
+    const guidance = guide && (
+      <Guide course={guide} ride={r} imperial={s.imperial} />
+    );
     const paused = r.state === "paused";
     return (
       <main className="dashboard" data-theme={s.dashboard}>
@@ -465,14 +592,18 @@ function App() {
             Recovered the saved ride. Tracking resumes when you tap Resume.
           </section>
         )}
-        {guide && (
-          <div className="bar">
-            <b>
-              {guide.gap > Math.max(50, fix!.accuracy * 2)
-                ? "Off route"
-                : "On route"}
-            </b>
-            {fmt(guide.remaining, u.factor / 1000, 2)} {u.d} left
+        {guidance}
+        {stage && (
+          <div className="guide">
+            <Activity />
+            <b>{stage.title}</b>
+            {stage.left > 0 && <span>{timer(stage.left)}</span>}
+          </div>
+        )}
+        {r.recordCircuit && (
+          <div className="guide">
+            <Repeat />
+            Recording circuit · {r.name}
           </div>
         )}
         <div
@@ -483,23 +614,58 @@ function App() {
           }}
         >
           {layout.fields.map((f) => (
-            <section key={f}>
-              <small>
-                {f} {data[f][1]}
-              </small>
-              <strong>{data[f][0]}</strong>
+            <section key={f} className={f === "Speed" ? "speedometer" : ""}>
+              {f === "Speed" ? (
+                <Dial value={data.Speed[0]} unit={u.s} />
+              ) : (
+                <>
+                  <small>
+                    {f} {data[f][1]}
+                  </small>
+                  <strong>{data[f][0]}</strong>
+                </>
+              )}
             </section>
           ))}
         </div>
-        {layout.map && (
+        {(layout.map || guide) && (
           <MapView
             line={selected?.line}
+            overlay={
+              <>
+                {guidance}
+                <div className="guide">
+                  <b>
+                    {data.Speed[0]} {u.s}
+                  </b>
+                  <span>
+                    {data.Distance[0]} {u.d} · {data.Elapsed[0]}
+                  </span>
+                </div>
+              </>
+            }
             track={track.current}
             fix={fix}
             tiles={s.tiles}
           />
         )}
+        {paused && !r.automatic && navigation && (
+          <Navigation
+            destination={
+              selected ? selected.line[0].lat + ", " + selected.line[0].lon : ""
+            }
+          />
+        )}
         <div className="controls">
+          {paused && !r.automatic && (
+            <button
+              className="link"
+              onClick={() => showNavigation(!navigation)}
+            >
+              <Compass size={17} />
+              {navigation ? "Hide directions" : "Directions"}
+            </button>
+          )}
           {s.pages.length > 1 && (
             <div className="pills">
               {s.pages.map((_, i) => (
@@ -520,6 +686,7 @@ function App() {
               disabled={r.state === "finished"}
               onClick={() => {
                 setRecovery(false);
+                showNavigation(false);
                 session.change(paused ? "recording" : "paused");
               }}
             >
@@ -546,7 +713,7 @@ function App() {
       </main>
     );
   }
-  const back = detail || library || selected;
+  const back = detail || library || selected || medals || workout;
   return (
     <div data-theme={s.theme}>
       {r ? (
@@ -567,6 +734,8 @@ function App() {
                 onClick={() => {
                   if (detail) setDetail(undefined);
                   else if (selected) select(undefined);
+                  else if (medals) showMedals(false);
+                  else if (workout) setWorkout(undefined);
                   else showLibrary(false);
                 }}
               >
@@ -577,6 +746,40 @@ function App() {
             {detail ? (
               <Detail
                 r={detail}
+                savePower={async (averageWatts) => {
+                  const next = { ...detail, averageWatts };
+                  await db.record(next, detail);
+                  setDetail(next);
+                  await refresh();
+                }}
+                saveCircuit={async () => {
+                  const circuit = circuitFrom(detail, track.current);
+                  if (!circuit) {
+                    notify(
+                      "A circuit needs at least 100 m of connected GPS track.",
+                    );
+                    return;
+                  }
+                  const name = prompt("Name your circuit", detail.name)
+                    ?.trim()
+                    .slice(0, 100);
+                  if (!name) return;
+                  const saved = { ...circuit, name };
+                  await db.saveRoute(saved);
+                  setRoutes((prev) => [saved, ...prev]);
+                  setDetail(undefined);
+                  select(saved);
+                  window.scrollTo(0, 0);
+                }}
+                circuit={routes.find(
+                  (v) =>
+                    v.circuit && (v.id === detail.id || v.id === detail.route),
+                )}
+                viewCircuit={(v) => {
+                  setDetail(undefined);
+                  select(v);
+                  window.scrollTo(0, 0);
+                }}
                 track={track.current}
                 s={s}
                 rename={async () => {
@@ -598,6 +801,15 @@ function App() {
                   }
                 }}
               />
+            ) : medals ? (
+              <Awards
+                data={badges}
+                join={(id) =>
+                  update({ challenges: { ...s.challenges, [id]: Date.now() } })
+                }
+              />
+            ) : workout ? (
+              <WorkoutPreview workout={workout} start={() => begin()} />
             ) : selected ? (
               routeView
             ) : library ? (

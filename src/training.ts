@@ -52,6 +52,13 @@ export function training(rides: Ride[], now: number) {
   };
 }
 export type Training = ReturnType<typeof training>;
+export function readinessScore(data: Training, feeling?: Feeling) {
+  if (!feeling) return undefined;
+  if (feeling === "Sore or unwell") return 1;
+  if (feeling === "Tired") return 2;
+  if (data.rodeToday) return 3;
+  return data.highLoad ? 4 : 5;
+}
 export function readiness(data: Training, feeling?: Feeling) {
   if (!feeling)
     return {
@@ -66,21 +73,21 @@ export function readiness(data: Training, feeling?: Feeling) {
   if (feeling === "Tired")
     return {
       title: "Take a rest day",
-      note: "You’re feeling tired. Give yourself time to recover and check in again tomorrow.",
+      note: "Rest today. If you feel comfortable, try a slow walk. Make time for sleep and check in tomorrow.",
     };
   if (data.rodeToday)
     return {
       title: "Recover today",
-      note: "You’ve already ridden today. Give yourself time to recover before another session.",
+      note: "You’ve already ridden today. Drink some water, eat a snack and take a gentle walk if it feels good.",
     };
   if (data.highLoad)
     return {
       title: "Keep it easy",
-      note: "Your moving time rose by more than 30% over the last 7 days. Choose a short, relaxed ride or rest.",
+      note: "Your moving time rose by more than 30% over the last 7 days. A slow walk or a rest day can give you a break from riding.",
     };
   return {
     title: "An easy ride is an option",
-    note: "You’re feeling fresh. Ride at a comfortable pace and stop if you feel unwell.",
+    note: "You’re feeling fresh. Ride at a comfortable pace. Afterwards, take time to cool down and rehydrate.",
   };
 }
 

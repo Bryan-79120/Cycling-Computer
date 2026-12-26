@@ -138,6 +138,10 @@ export function Preferences({
       </section>
       <section>
         <h2>Dashboard</h2>
+        <p>
+          Energy in kJ uses meter power. Enter average watts in a saved ride if
+          your meter records separately.
+        </p>
         <div className="pills">
           {s.pages.map((_, i) => (
             <button

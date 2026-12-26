@@ -1,5 +1,6 @@
 import { openDB, type DBSchema } from "idb";
 import { z } from "zod";
+import { workoutNames } from "./workouts";
 import { defaultPlan, goals } from "./plan";
 import {
   defaults,
@@ -44,8 +45,8 @@ export const deleteRoute = async (id: string) =>
 const range = (id: string) => IDBKeyRange.bound([id, 0], [id, Infinity]);
 export const points = async (id: string) =>
   (await db).getAll("points", range(id));
-export async function record(r: Ride, previous?: Ride) {
-  const tx = (await db).transaction(["rides", "points"], "readwrite");
+export async function record(r: Ride, previous?: Ride, circuit?: Route) {
+  const tx = (await db).transaction(["rides", "points", "routes"], "readwrite");
   const store = tx.objectStore("rides");
   const saved = await store.get(r.id);
   if (
@@ -67,6 +68,7 @@ export async function record(r: Ride, previous?: Ride) {
     throw Error("Another ride is active. Reload to recover it.");
   if (r.last && r.count !== previous?.count)
     await tx.objectStore("points").add(r.last, [r.id, r.count]);
+  if (circuit) await tx.objectStore("routes").put(circuit, circuit.id);
   await store.put(r, r.id);
   await tx.done;
 }
@@ -98,7 +100,16 @@ const point = loc.extend({
 });
 const backup = z.object({
   version: z.literal(1),
-  routes: z.array(z.object({ id, name, line: z.array(loc).min(2) })),
+  routes: z.array(
+    z.object({
+      id,
+      name,
+      line: z.array(loc).min(2),
+      circuit: z
+        .object({ time: n.positive(), date: n.max(8640000000000000) })
+        .optional(),
+    }),
+  ),
   rides: z.array(
     z.object({
       id,
@@ -115,10 +126,33 @@ const backup = z.object({
       count: n.int(),
       automatic: z.literal(false),
       route: id.optional(),
+      progress: z
+        .object({
+          along: n,
+          gap: n,
+          start: n.optional(),
+          startDistance: n.optional(),
+          time: n.optional(),
+        })
+        .optional(),
+      workout: z
+        .object({ name: z.enum(workoutNames), minutes: n.int().min(1).max(60) })
+        .optional(),
+      recordCircuit: z.boolean().optional(),
+      workKJ: n.optional(),
+      measuredMs: n.optional(),
+      averageWatts: n.max(2000).optional(),
       points: z.array(point),
     }),
   ),
   settings: z.object({
+    challenges: z
+      .object({
+        days: n.optional(),
+        routes: n.optional(),
+        workouts: n.optional(),
+      })
+      .default({}),
     plan: z
       .object({
         goal: z.enum(goals),
@@ -147,7 +181,7 @@ const backup = z.object({
     pages: z
       .array(
         z.object({
-          fields: z.array(z.enum(fields)).min(1).max(15),
+          fields: z.array(z.enum(fields)).min(1).max(fields.length),
           columns: n.int().min(1).max(3),
           size: n.min(0.8).max(1.3),
           map: z.boolean(),

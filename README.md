@@ -19,13 +19,23 @@ Open the localhost URL printed by Vite. The development server bypasses the serv
 - Tap Check GPS to request location access. Tap it again to stop a ready GPS watch. Start ride begins a new session. Use Pause, Resume and Finish. Finish saves the ride to History. Discard removes a paused ride after confirmation.
 - Keep Pace visible with the screen unlocked. The app pauses when the document becomes hidden. A suspended browser may skip updates. After a reload, review the recovered ride and tap Resume. Elapsed time includes pauses and time away. Moving time uses accepted GPS movement.
 - Settings lets you choose up to four dashboard pages, their fields, column count, text size and map visibility. Select fields in display order. Switch pages when stopped or paused. Automatic pause uses a configurable speed threshold and delay.
-- Saved routes accepts GPX tracks or routes. Select a route and start a ride. Purple shows the planned route and orange shows your track. Drag the map to stop following and tap the location button to recenter. The nearest segment determines the estimated distance remaining. Loops and crossings can make this estimate ambiguous.
+- Saved routes accepts GPX tracks or routes. Select a route and start a ride. Purple shows the planned route and blue shows your track. Drag the map to stop following and tap the location button to recenter. The nearest segment within a forward progress window determines the estimated distance remaining. Loops and crossings can make this estimate ambiguous.
 - History includes date and text filters, weekly, monthly and yearly totals, maps, splits and charts. Tap an activity to rename, delete or export its GPX.
 - Settings supports metric and imperial units, system or manual themes, GPS accuracy and wake lock. Compatible browsers can pair BLE heart rate, cycling speed and cadence, or power sensors. iPhone Safari generally lacks Web Bluetooth. GPS is sufficient for a ride. Set wheel circumference before pairing a speed sensor.
 
+## Workouts, circuits and badges
+
+Choose a suggested workout on Home. The ride screen shows the current step and remaining moving time. Finish to see the recorded map and workout result. Badges & challenges lists milestones from saved rides and optional challenges that run for seven days from joining.
+
+In Ride, tap Record circuit, give the course a name, then ride and finish. You can also choose Save as circuit on a completed ride. A course needs at least 100 m of recorded movement and a connected GPS trace. Open Saved routes and choose the circuit to see original and repeat times. Start near the first point and follow the course in order. The timer measures elapsed time including stops. GPS timing is approximate, particularly near overlapping paths or with poor signal.
+
+The speedometer uses GPS or a paired sensor. Energy is mechanical work in kJ from connected power readings. If your bike computer recorded average watts separately, enter that value on the saved ride to estimate work from moving time. Without power data the field shows a dash.
+
+Live guidance follows the selected GPX or circuit. It estimates the next bend from the route geometry and shows the distance remaining. The full-screen map keeps guidance and speed visible. Apple Maps and Google Maps links open external cycling directions. Leaving Pace pauses recording. Only use external directions when stopped.
+
 ## Coach
 
-Open Coach from the home screen or the floating navigation bar. Choose how you feel for a suggestion today. The check-in stays in memory until you close or reload Pace, and expires at local midnight.
+Open Coach from the home screen or the floating navigation bar. Choose how you feel for a readiness score from 1 to 5 and a recovery suggestion. This is a simple guide based on your answer, recent rides and changes in moving time. The check-in stays in memory until you close or reload Pace, and expires at local midnight.
 
 Training trends compare distance, moving time and climbing over four consecutive seven-day periods ending today. Cycling base describes how frequently you ride. It uses completed rides with recorded movement and cannot measure physiological fitness or recovery.
 

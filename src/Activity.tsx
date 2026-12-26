@@ -27,6 +27,8 @@ import {
   type Ride,
   type Settings,
 } from "./model";
+import { Energy } from "./TrainingCards";
+import type { Route } from "./model";
 import { MapView } from "./Map";
 import { gpx } from "./routes";
 export const date = (t: number) =>
@@ -167,10 +169,18 @@ export function Detail({
   s,
   rename,
   erase,
+  savePower,
+  saveCircuit,
+  circuit,
+  viewCircuit,
 }: {
   r: Ride;
   track: Point[];
   s: Settings;
+  savePower: (watts?: number) => void;
+  saveCircuit: () => void;
+  circuit?: Route;
+  viewCircuit: (route: Route) => void;
   rename: () => void;
   erase: () => void;
 }) {
@@ -188,6 +198,22 @@ export function Detail({
         {date(r.start)} · {timer(elapsed(r, 0))} elapsed
       </small>
       {track.length > 0 && <MapView track={track} tiles={s.tiles} />}
+      {r.workout && (
+        <section className="bar">
+          <b>
+            {r.moving >= r.workout.minutes * 60000
+              ? "Workout complete"
+              : "Workout ended"}
+          </b>
+          <small>{r.workout.minutes} min target</small>
+        </section>
+      )}
+      {r.progress?.time && (
+        <section className="bar">
+          <b>Circuit time</b>
+          <strong>{timer(r.progress.time)}</strong>
+        </section>
+      )}
       <section>
         <Totals rides={[r]} s={s} all />
         <div className="bar">
@@ -197,6 +223,16 @@ export function Detail({
           </span>
         </div>
       </section>
+      <Energy ride={r} save={savePower} />
+      {circuit ? (
+        <button className="primary" onClick={() => viewCircuit(circuit)}>
+          View circuit times
+        </button>
+      ) : (
+        r.distance >= 100 && (
+          <button onClick={saveCircuit}>Save as circuit</button>
+        )
+      )}
       <div className="actions">
         <button onClick={rename}>Rename</button>
         <button disabled={!track.length} onClick={() => gpx(r.name, track)}>
@@ -230,8 +266,8 @@ export function Detail({
                   <Tooltip contentStyle={{ color: "#111" }} />
                   <Area
                     dataKey={key}
-                    stroke="#ea531d"
-                    fill="#fb753c"
+                    stroke="#7866df"
+                    fill="#987efb"
                     fillOpacity={0.18}
                     isAnimationActive={false}
                   />
