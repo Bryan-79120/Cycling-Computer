@@ -1,3 +1,6 @@
+import type { Progress } from "./course";
+import type { Workout } from "./workouts";
+import type { Entries } from "./awards";
 import { defaultPlan } from "./plan";
 export const fields = [
   "Speed",
@@ -15,6 +18,7 @@ export const fields = [
   "Heart rate",
   "Cadence",
   "Power",
+  "Energy",
 ] as const;
 export type Field = (typeof fields)[number];
 export type Layout = {
@@ -25,9 +29,10 @@ export type Layout = {
 };
 export const defaults = {
   plan: defaultPlan,
+  challenges: {} as Entries,
   name: "",
-  theme: "system",
-  dashboard: "system",
+  theme: "dark",
+  dashboard: "dark",
   imperial: false,
   wake: true,
   auto: true,
@@ -39,7 +44,15 @@ export const defaults = {
   wheel: 2105,
   pages: [
     {
-      fields: ["Speed", "Distance", "Elapsed", "Average", "Ascent"],
+      fields: [
+        "Speed",
+        "Distance",
+        "Elapsed",
+        "Average",
+        "Ascent",
+        "Energy",
+        "Moving",
+      ],
       columns: 2,
       size: 1,
       map: true,
@@ -80,7 +93,12 @@ export type Sensor = {
 };
 export type Point = Fix &
   Sensor & { distance: number; moving: number; segment: number };
-export type Route = { id: string; name: string; line: Location[] };
+export type Route = {
+  id: string;
+  name: string;
+  line: Location[];
+  circuit?: { time: number; date: number };
+};
 export type Ride = {
   id: string;
   name: string;
@@ -96,12 +114,23 @@ export type Ride = {
   segment: number;
   count: number;
   route?: string;
+  progress?: Progress;
+  recordCircuit?: boolean;
+  workout?: Workout;
+  workKJ?: number;
+  measuredMs?: number;
+  averageWatts?: number;
   anchor?: Fix;
   alt?: number;
   grade?: number;
   slowSince?: number;
   last?: Point;
 };
+export function energy(r: Ride) {
+  return r.averageWatts != null
+    ? (r.averageWatts * r.moving) / 1000000
+    : r.workKJ;
+}
 export function start(t: number, route?: string): Ride {
   return {
     id: crypto.randomUUID(),
@@ -273,6 +302,18 @@ export function sample(
     moving: next.moving,
     segment: next.segment,
   };
+  const prev = r.last;
+  if (
+    prev?.power != null &&
+    sensor.power != null &&
+    prev.segment === next.segment &&
+    f.t - prev.t <= 10000 &&
+    f.t > prev.t
+  ) {
+    const watts = (Math.max(0, prev.power) + Math.max(0, sensor.power)) / 2;
+    next.workKJ = (r.workKJ ?? 0) + (watts * (f.t - prev.t)) / 1000000;
+    next.measuredMs = (r.measuredMs ?? 0) + f.t - prev.t;
+  }
   return next;
 }
 export function splits(points: Point[], length: number) {

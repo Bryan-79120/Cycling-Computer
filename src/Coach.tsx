@@ -10,7 +10,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { units } from "./model";
-import { readiness, schedule, type Training } from "./training";
+import { readiness, readinessScore, schedule, type Training } from "./training";
 import { feelings, goals, weekdays, type Feeling, type Plan } from "./plan";
 
 type Props = {
@@ -128,6 +128,7 @@ export function Coach({
   checkIn,
 }: Props) {
   const advice = readiness(data, feeling);
+  const score = readinessScore(data, feeling);
   const week = schedule(data, plan, feeling);
   const change = (next: Partial<Plan>) => update({ ...plan, ...next });
   const end = week.sessions[6].date;
@@ -153,13 +154,28 @@ export function Coach({
         </div>
         {feeling && (
           <div aria-live="polite" className="advice">
-            <b>{advice.title}</b>
+            <div className="bar">
+              <b>{advice.title}</b>
+              <strong className="score">
+                {score}
+                <small> / 5</small>
+              </strong>
+            </div>
+            <div
+              className="scorebar"
+              aria-label={"Readiness " + score + " out of 5"}
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <i key={n} className={n <= score! ? "filled" : ""} />
+              ))}
+            </div>
             <p>{advice.note}</p>
           </div>
         )}
         <small>
-          Based on your check-in and recent rides. Check in again after
-          reopening Pace.
+          {feeling
+            ? "Readiness guide · 1 means rest, 5 means an easy ride is an option."
+            : "Check in for a readiness score based on how you feel and your recent rides."}
         </small>
       </section>
       <section className="base">

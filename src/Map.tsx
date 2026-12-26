@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { LocateFixed, Maximize, Minimize } from "lucide-react";
@@ -9,11 +9,13 @@ export function MapView({
   track = [],
   fix,
   tiles,
+  overlay,
 }: {
   line?: Location[];
   track?: Point[];
   fix?: Location;
   tiles: Settings["tiles"];
+  overlay?: ReactNode;
 }) {
   const node = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>(null);
@@ -21,6 +23,7 @@ export function MapView({
   const follow = useRef(true);
   const path = useRef<L.Polyline>(null);
   const rendered = useRef(0);
+  const segments = useRef<L.LatLng[][]>([]);
   const [full, expand] = useState(false);
   const [offline, setOffline] = useState(!navigator.onLine);
   useEffect(() => {
@@ -43,8 +46,31 @@ export function MapView({
       follow.current = false;
     });
     if (line.length)
-      L.polyline(line.map(coords), { color: "#5a49bc", weight: 5 }).addTo(m);
-    path.current = L.polyline([], { color: "#f35012", weight: 5 }).addTo(m);
+      L.polyline(line.map(coords), {
+        color: "#7153ff",
+        weight: 6,
+        opacity: 0.9,
+      }).addTo(m);
+    const trace = line.length ? line : track;
+    if (trace.length) {
+      L.circleMarker(coords(trace[0]), {
+        radius: 6,
+        weight: 2,
+        color: "white",
+        fillColor: "#039675",
+        fillOpacity: 1,
+      }).addTo(m);
+      if (trace.length > 1 && !fix)
+        L.circleMarker(coords(trace.at(-1)!), {
+          radius: 6,
+          weight: 2,
+          color: "white",
+          fillColor: "#6135ad",
+          fillOpacity: 1,
+        }).addTo(m);
+    }
+    path.current = L.polyline([], { color: "#007ea6", weight: 5 }).addTo(m);
+    segments.current = [];
     rendered.current = 0;
     const bounds = L.latLngBounds([...line, ...track].map(coords));
     if (bounds.isValid())
@@ -78,17 +104,18 @@ export function MapView({
   }, [fix]);
   useEffect(() => {
     const poly = path.current!;
-    const segments = poly.getLatLngs() as L.LatLng[][];
+    const lines = segments.current;
     for (let i = rendered.current; i < track.length; i++) {
-      if (!i || track[i - 1].segment !== track[i].segment) segments.push([]);
-      segments.at(-1)!.push(L.latLng(coords(track[i])));
+      if (!i || track[i - 1].segment !== track[i].segment) lines.push([]);
+      lines.at(-1)!.push(L.latLng(coords(track[i])));
     }
     rendered.current = track.length;
-    poly.redraw();
+    poly.setLatLngs(lines);
   }, [track, track.length]);
   return (
     <div className={"map " + (full ? "full" : "")}>
       <div ref={node} className={tiles === "Contrast" ? "contrast" : ""} />
+      {full && overlay && <div className="map-overlay">{overlay}</div>}
       <div className="tools">
         <button
           aria-label={full ? "Close full map" : "Full map"}
@@ -108,7 +135,7 @@ export function MapView({
           </button>
         )}
       </div>
-      {offline && <small>Map tiles unavailable</small>}
+      {offline && <small className="offline">Map tiles unavailable</small>}
     </div>
   );
 }
