@@ -1,117 +1,168 @@
-import {
-  Activity,
-  Bike,
-  Check,
-  ChevronRight,
-  Flag,
-  Mountain,
-  Repeat,
-  Route,
-  Star,
-  Trophy,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
-import { type ChallengeId, type awards } from "./awards";
+import { Activity, Bike, Check, ChevronRight, Route } from "lucide-react";
+import type { awards } from "./awards";
 import { type Workout, stages } from "./workouts";
 import { type Ride, energy } from "./model";
+import { useState } from "react";
 
-const icons = [
-  Bike,
-  Star,
-  Route,
-  Mountain,
-  Repeat,
-  Zap,
-  Flag,
-  Activity,
-  Trophy,
-];
-function Medal({
-  Icon,
-  earned,
-  index,
-}: {
-  Icon: LucideIcon;
+type Achievement = {
+  name: string;
+  description: string;
+  art: number;
   earned: boolean;
-  index: number;
-}) {
+  start?: number;
+};
+function Medal({ item }: { item: Achievement }) {
   return (
-    <span className={"medal tone" + (index % 3) + (earned ? " earned" : "")}>
-      <Icon size={24} />
+    <span
+      aria-hidden="true"
+      className={"medallion" + (item.earned ? " earned" : "")}
+    >
+      <span
+        className="illustration"
+        style={{
+          backgroundPosition:
+            ((item.art % 4) * 100) / 3 +
+            "% " +
+            [1.3, 49.6, 97.8][Math.floor(item.art / 4)] +
+            "%",
+        }}
+      />
     </span>
   );
 }
 
-export function Awards({
-  data,
-  join,
-}: {
-  data: ReturnType<typeof awards>;
-  join: (id: ChallengeId) => void;
-}) {
+export function Awards({ data }: { data: ReturnType<typeof awards> }) {
+  const month = data.monthly;
+  const [selected, select] = useState<Achievement>();
+  const days = (n: number) => n + " " + (n === 1 ? "day" : "days");
+  const show = (item: Achievement) => (
+    <button
+      className="award"
+      key={item.name + item.start}
+      onClick={() => select(item)}
+    >
+      <Medal item={item} />
+      <b>{item.name}</b>
+      <small>{item.earned ? "Earned" : item.description}</small>
+    </button>
+  );
   return (
     <>
-      <h1>Badges</h1>
+      <div className="bar">
+        <h1>Badges</h1>
+        <small>{data.count} earned</small>
+      </div>
+      <section className="monthly">
+        <div className="bar">
+          <h2>Monthly challenge</h2>
+          {month.earned && <Check aria-label="Earned" />}
+        </div>
+        <button
+          className="month-art"
+          aria-label={"View " + month.name + " badge"}
+          onClick={() => select(month)}
+        >
+          <Medal item={month} />
+        </button>
+        <h2>{month.name}</h2>
+        <div className="month-goal">
+          <strong>{month.progress}</strong>
+          <span> / {days(month.target)}</span>
+        </div>
+        <progress
+          aria-label="Monthly ride days"
+          value={month.progress}
+          max={month.target}
+        />
+        <p>
+          {month.earned
+            ? "You earned this month’s badge."
+            : month.previous
+              ? "You rode on " +
+                days(month.previous) +
+                " last month. Your goal is to match it."
+              : "Your starter goal is " +
+                days(month.target) +
+                " of riding this month."}
+        </p>
+      </section>
       <section className="awards">
         <div className="bar">
-          <h2>Challenges</h2>
-          <small>{data.count} earned</small>
+          <h2>This week</h2>
+          <small>Mon – Sun</small>
         </div>
-        <p>
-          Join a challenge to start a seven-day window. Each one earns a badge.
-        </p>
-        {data.weekly.map((c, i) => (
-          <div className="challenge" key={c.id}>
-            <Medal Icon={icons[i + 6]} index={i} earned={c.earned} />
+        {data.weekly.map((c) => (
+          <button className="challenge" key={c.id} onClick={() => select(c)}>
+            <Medal item={c} />
             <div>
               <b>{c.name}</b>
               <small>{c.description}</small>
-              {c.started != null && (
-                <>
-                  <progress
-                    max={c.target}
-                    value={c.progress}
-                    aria-label={c.name + " progress"}
-                  />
-                  <small>
-                    {c.progress} / {c.target} ·{" "}
-                    {c.earned
-                      ? "Complete"
-                      : c.expired
-                        ? "Ended"
-                        : "Ends " +
-                          new Date(c.end!).toLocaleDateString("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                          })}
-                  </small>
-                </>
-              )}
+              <progress
+                max={c.target}
+                value={c.progress}
+                aria-label={c.name + " progress"}
+              />
             </div>
-            {c.earned ? (
-              <Check aria-label="Earned" />
-            ) : c.started == null || c.expired ? (
-              <button aria-label={"Join " + c.name} onClick={() => join(c.id)}>
-                {c.expired ? "Retry" : "Join"}
-              </button>
-            ) : null}
-          </div>
+            <b>
+              {c.earned ? (
+                <Check aria-label="Earned" />
+              ) : (
+                c.progress + " / " + c.target
+              )}
+            </b>
+          </button>
         ))}
       </section>
       <section>
         <h2>Milestones</h2>
-        <div className="medals">
-          {data.milestones.map((m, i) => (
-            <div key={m.name}>
-              <Medal Icon={icons[i]} index={i} earned={m.earned} />
-              <b>{m.name}</b>
-              <small>{m.earned ? "Earned" : m.description}</small>
-            </div>
-          ))}
-        </div>
+        <div className="medals">{data.milestones.map(show)}</div>
       </section>
+      {data.archive.length > 0 && (
+        <section>
+          <h2>Past challenges</h2>
+          <div className="medals">{data.archive.map(show)}</div>
+        </section>
+      )}
+      {selected && (
+        <BadgeDetail item={selected} close={() => select(undefined)} />
+      )}
     </>
+  );
+}
+function BadgeDetail({
+  item,
+  close,
+}: {
+  item: Achievement;
+  close: () => void;
+}) {
+  return (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      onClose={close}
+      aria-label={item.name}
+      className="award-detail"
+    >
+      <Medal item={item} />
+      <h2>{item.name}</h2>
+      <p>{item.description}</p>
+      <small>
+        {item.earned ? "Earned" : "In progress"}
+        {item.start != null && item.art < 9
+          ? " · Week of " +
+            new Date(item.start).toLocaleDateString("en-GB", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })
+          : ""}
+      </small>
+      <button className="primary" onClick={close}>
+        Done
+      </button>
+    </dialog>
   );
 }
 

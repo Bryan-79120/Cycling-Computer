@@ -10,12 +10,16 @@ export function MapView({
   fix,
   tiles,
   overlay,
+  fullscreen,
+  onFullscreen,
 }: {
   line?: Location[];
   track?: Point[];
   fix?: Location;
   tiles: Settings["tiles"];
   overlay?: ReactNode;
+  fullscreen?: boolean;
+  onFullscreen?: (full: boolean) => void;
 }) {
   const node = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>(null);
@@ -24,7 +28,8 @@ export function MapView({
   const path = useRef<L.Polyline>(null);
   const rendered = useRef(0);
   const segments = useRef<L.LatLng[][]>([]);
-  const [full, expand] = useState(false);
+  const [expanded, expand] = useState(false);
+  const full = fullscreen ?? expanded;
   const [offline, setOffline] = useState(!navigator.onLine);
   useEffect(() => {
     const m = (map.current = L.map(node.current!, {
@@ -119,7 +124,7 @@ export function MapView({
       <div className="tools">
         <button
           aria-label={full ? "Close full map" : "Full map"}
-          onClick={() => expand(!full)}
+          onClick={() => (onFullscreen ?? expand)(!full)}
         >
           {full ? <Minimize /> : <Maximize />}
         </button>

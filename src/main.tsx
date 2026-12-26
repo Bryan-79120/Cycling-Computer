@@ -48,7 +48,7 @@ import type { Feeling } from "./plan";
 import { Awards, Workouts, WorkoutPreview } from "./TrainingCards";
 import { CircuitTimes, Guide, Navigation } from "./Navigation";
 import { Dial } from "./Dial";
-import { awards } from "./awards";
+import { awards, monthKey, monthlyGoal } from "./awards";
 import { phase, suggestions, type Workout } from "./workouts";
 import { circuitFrom } from "./course";
 import "./style.css";
@@ -108,6 +108,7 @@ function App() {
     fail,
   );
   const { ride: r, fix, now, status } = session;
+  const [showMap, setShowMap] = useState(false);
   async function refresh() {
     const data = await db.load();
     setSettings(data.settings);
@@ -154,6 +155,7 @@ function App() {
     }
     track.current = [];
     setPage(0);
+    setShowMap(false);
     const ride = start(Date.now(), selected?.id);
     if (recordCircuit) {
       const name = prompt("Name your circuit", "My circuit")
@@ -234,9 +236,16 @@ function App() {
     ).distance;
   });
   const totals = summary(weekly);
+  const month = monthKey(date);
+  useEffect(() => {
+    if (!ready || s.monthlyGoals[month]) return;
+    update({
+      monthlyGoals: { ...s.monthlyGoals, [month]: monthlyGoal(rides, date) },
+    });
+  }, [ready, month, s.monthlyGoals]);
   const badges = useMemo(
-    () => awards(rides, s.challenges, now),
-    [rides, s.challenges, now],
+    () => awards(rides, s.challenges, now, s.monthlyGoals),
+    [rides, s.challenges, week.Today, s.monthlyGoals],
   );
   const todayRides = rides.filter((v) => v.start >= week.Today);
   const energyData = todayRides
@@ -259,12 +268,12 @@ function App() {
       <span>
         Badges & challenges
         <small>
-          {badges.count} earned ·{" "}
-          {
-            badges.weekly.filter((c) => c.started && !c.earned && !c.expired)
-              .length
-          }{" "}
-          active
+          {badges.monthly.earned
+            ? "Monthly badge earned"
+            : badges.monthly.progress +
+              " / " +
+              badges.monthly.target +
+              " ride days this month"}
         </small>
       </span>
       <ChevronRight />
@@ -538,6 +547,11 @@ function App() {
   );
   function dashboard(r: Ride) {
     const layout = s.pages[page];
+    const focused =
+      layout.fields[0] === "Speed" &&
+      layout.fields.length <= 5 &&
+      layout.columns === 2 &&
+      page === 0;
     const stage = r.workout && phase(r.workout, r.moving);
     const live = r.state === "recording" && fix;
     const speed = live ? (session.live.wheelSpeed ?? r.last?.speed) : undefined;
@@ -573,8 +587,11 @@ function App() {
     );
     const paused = r.state === "paused";
     return (
-      <main className="dashboard" data-theme={s.dashboard}>
-        <div className="bar">
+      <main
+        className={"dashboard" + (focused ? " focused" : "")}
+        data-theme={s.dashboard}
+      >
+        <div className="bar ride-status">
           <b>
             {paused
               ? r.automatic
@@ -585,7 +602,7 @@ function App() {
                 : "Recording"}
           </b>
           {gps}
-          <small>{session.wake ? "Screen awake" : data.Clock[0]}</small>
+          <small>{data.Clock[0]}</small>
         </div>
         {recovery && (
           <section>
@@ -628,8 +645,10 @@ function App() {
             </section>
           ))}
         </div>
-        {(layout.map || guide) && (
+        {(layout.map || guide) && (!focused || guide || showMap) && (
           <MapView
+            fullscreen={focused ? showMap : undefined}
+            onFullscreen={focused ? setShowMap : undefined}
             line={selected?.line}
             overlay={
               <>
@@ -666,7 +685,26 @@ function App() {
               {navigation ? "Hide directions" : "Directions"}
             </button>
           )}
-          {s.pages.length > 1 && (
+          {focused && (
+            <div className="ride-tools">
+              {layout.map && !guide && (
+                <button onClick={() => setShowMap(true)} aria-label="Full map">
+                  <MapPinned size={19} />
+                  Map
+                </button>
+              )}
+              {s.pages.length > 1 && (
+                <button
+                  disabled={!paused && (speed ?? 0) > 0.4}
+                  onClick={() => setPage(1)}
+                >
+                  <Activity size={18} />
+                  More metrics
+                </button>
+              )}
+            </div>
+          )}
+          {!focused && s.pages.length > 1 && (
             <div className="pills">
               {s.pages.map((_, i) => (
                 <button
@@ -675,7 +713,7 @@ function App() {
                   disabled={!paused && (speed ?? 0) > 0.4}
                   onClick={() => setPage(i)}
                 >
-                  Page {i + 1}
+                  {i === 0 ? "Overview" : "Page " + (i + 1)}
                 </button>
               ))}
             </div>
@@ -802,12 +840,7 @@ function App() {
                 }}
               />
             ) : medals ? (
-              <Awards
-                data={badges}
-                join={(id) =>
-                  update({ challenges: { ...s.challenges, [id]: Date.now() } })
-                }
-              />
+              <Awards data={badges} />
             ) : workout ? (
               <WorkoutPreview workout={workout} start={() => begin()} />
             ) : selected ? (
