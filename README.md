@@ -1,1 +1,54 @@
-# Cycling-Computer
+# Pace · Cycling Computer
+
+Pace is a mobile-first cycling computer for iPhone, Android, tablets and desktop browsers. It runs directly in your browser and stores rides on the device. No account or paid API is required.
+
+## Run locally
+
+Use Node 24 and pnpm 11.25.0. From a checkout of the repository run
+
+```sh
+npm install -g pnpm@11.25.0
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm dev
+```
+
+Open the localhost URL printed by Vite. The development server bypasses the service worker. Use `pnpm build` and `pnpm preview` to try the production shell. GPS, service workers, wake lock and Bluetooth need a secure context. Use HTTPS for a phone on your network.
+
+## Using Pace
+
+- Tap Check GPS to request location access. Tap it again to stop a ready GPS watch. Start ride begins a new session. Use Pause, Resume and Finish. Finish saves the ride to History. Discard removes a paused ride after confirmation.
+- Keep Pace visible with the screen unlocked. The app pauses when the document becomes hidden. A suspended browser may skip updates. After a reload, review the recovered ride and tap Resume. Elapsed time includes pauses and time away. Moving time uses accepted GPS movement.
+- Settings lets you choose up to four dashboard pages, their fields, column count, text size and map visibility. Select fields in display order. Switch pages when stopped or paused. Automatic pause uses a configurable speed threshold and delay.
+- Saved routes accepts GPX tracks or routes. Select a route and start a ride. Purple shows the planned route and orange shows your track. Drag the map to stop following and tap the location button to recenter. The nearest segment determines the estimated distance remaining. Loops and crossings can make this estimate ambiguous.
+- History includes date and text filters, weekly, monthly and yearly totals, maps, splits and charts. Tap an activity to rename, delete or export its GPX.
+- Settings supports metric and imperial units, system or manual themes, GPS accuracy and wake lock. Compatible browsers can pair BLE heart rate, cycling speed and cadence, or power sensors. iPhone Safari generally lacks Web Bluetooth. GPS is sufficient for a ride. Set wheel circumference before pairing a speed sensor.
+
+## Privacy and offline use
+
+The first online production visit installs the application shell. Once installed, history, settings and GPS recording work offline while the browser is active and location fixes are available. The service worker excludes external tiles. Online maps request nearby tiles from [OpenStreetMap](https://www.openstreetmap.org/copyright), which can reveal the viewed area and IP address. Tile availability depends on the network and provider.
+
+Export a JSON backup in Settings before clearing website data or changing browsers. Backups contain completed rides, coordinates, sensor samples, preferences and saved routes. Treat them as private. Restore merges rides and routes by ID and replaces preferences. Browser storage can be evicted. The Home Screen app and browser may have separate storage.
+
+## GitHub Pages
+
+In repository Settings → Pages, choose **GitHub Actions** as the source. Merge the reviewed branch into main. The workflow in `.github/workflows/pages.yml` checks the app, uploads the production build and deploys on main. You can also run it manually on main. Check the Actions deployment URL. The expected address is https://bryan-79120.github.io/Cycling-Computer/ . All assets and the service worker use relative paths.
+
+## Installation and physical-device checks
+
+1. Open the deployed HTTPS site on an iPhone in Safari. Use Share → Add to Home Screen → Add. On Android, open Chrome and choose Install app or Add to Home screen. Launch the icon while online.
+2. Allow location while using the app. Check GPS outside, wait for an accurate fix and start a short test ride. Compare the distance with a known route. Verify speed, elapsed and moving time, map following and the screen wake indicator.
+3. Stop safely before interacting. Test automatic pause, manual pause and resume, page switching, landscape rotation and a change of units. Leave the app and check that it pauses. Reopen after closing the app and verify recovery and a new trace segment after resuming.
+4. With the shell installed, switch to airplane mode and relaunch. Check history and settings. Try a short recording if the phone still supplies GPS. Finish and verify the activity appears once. Reconnect to view the map.
+5. Import a GPX, check route progress and export a saved activity. Export and restore a backup. On a Web Bluetooth browser, pair each supported device and compare live readings with the sensor display.
+
+## Tests
+
+```sh
+pnpm lint
+pnpm test
+pnpm build
+pnpm exec playwright install chromium webkit
+pnpm e2e
+```
+
+Playwright uses installed Chrome locally and bundled Chromium in CI, plus WebKit. Tests serve the build at a repository subpath. Only tests inject simulated coordinates. WebKit offline testing disables the test server's route because Playwright's offline mode blocks navigation before the service worker handles it. See [architecture](ARCHITECTURE.md) and [roadmap](ROADMAP.md).

@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "jsx": "react-jsx",
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [
+      "vite/client","web-bluetooth",
+      "node"
+    ]
+  },
+  "include": [
+    "src",
+    "tests",
+    "*.ts"
+  ]
+}

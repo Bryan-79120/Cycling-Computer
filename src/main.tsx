@@ -1,0 +1,651 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  House,
+  Bike,
+  History as Archive,
+  Settings as Gear,
+  ChevronRight,
+  ChevronLeft,
+  Play,
+  Pause,
+  Square,
+  Route as Road,
+  Plus,
+  MapPinned,
+  LocateFixed,
+} from "lucide-react";
+import {
+  defaults,
+  periods,
+  summary,
+  units,
+  start,
+  timer,
+  elapsed,
+  average,
+  type Ride,
+  type Point,
+  type Route,
+  type Settings,
+} from "./model";
+import { useSession } from "./session";
+import * as db from "./storage";
+import { connect, type Device } from "./sensors";
+import { download, gpx, length, parseGPX, remaining } from "./routes";
+import { MapView } from "./Map";
+import { Totals, Rows, History, Detail } from "./Activity";
+import { Preferences } from "./Settings";
+import "./style.css";
+
+const tabs = { Home: House, Ride: Bike, History: Archive, Settings: Gear };
+type Tab = keyof typeof tabs;
+function App() {
+  const [tab, setTab] = useState<Tab>("Home");
+  const [s, setSettings] = useState(defaults);
+  const [rides, setRides] = useState<Ride[]>([]);
+  const [routes, setRoutes] = useState<Route[]>([]);
+  const [detail, setDetail] = useState<Ride>();
+  const [selected, select] = useState<Route>();
+  const [library, showLibrary] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [message, notify] = useState("");
+  const [page, setPage] = useState(0);
+  const [connected, setConnected] = useState<Device[]>([]);
+  const devices = useRef(new Map<Device, () => void>());
+  const track = useRef<Point[]>([]);
+  const u = units(s.imperial);
+  const fail = (e: unknown) =>
+    notify(e instanceof Error ? e.message : "Unable to access local storage");
+  const session = useSession(
+    s,
+    track,
+    (r) => {
+      setRides((prev) => [r, ...prev.filter((x) => x.id !== r.id)]);
+      setTab("History");
+      setDetail(r);
+      select(undefined);
+      showLibrary(false);
+      setRecovery(false);
+      window.scrollTo(0, 0);
+    },
+    fail,
+  );
+  const { ride: r, fix, now, status } = session;
+  async function refresh() {
+    const data = await db.load();
+    setSettings(data.settings);
+    setRoutes(data.routes);
+    setRides(data.rides.filter((v) => v.state === "finished"));
+    const active = data.rides.find((v) => v.state !== "finished");
+    if (active) {
+      track.current = await db.points(active.id);
+      select(data.routes.find((x) => x.id === active.route));
+      setRecovery(true);
+      session.recover(active);
+    }
+    setReady(true);
+  }
+  useEffect(() => {
+    refresh().catch(fail);
+  }, []);
+
+  function reset(t: Tab) {
+    setTab(t);
+    setDetail(undefined);
+    select(undefined);
+    showLibrary(false);
+    window.scrollTo(0, 0);
+  }
+  async function open(v: Ride) {
+    track.current = await db.points(v.id);
+    setDetail(v);
+    window.scrollTo(0, 0);
+  }
+  function begin() {
+    if (!ready || session.current.current) return;
+    if (
+      !navigator.geolocation ||
+      status === "GPS denied" ||
+      status === "GPS unavailable"
+    ) {
+      notify("Enable location access for Pace in browser settings and retry.");
+      return;
+    }
+    track.current = [];
+    setPage(0);
+    session.begin(start(Date.now(), selected?.id));
+    window.scrollTo(0, 0);
+  }
+  function update(change: Partial<Settings>) {
+    const next = { ...s, ...change };
+    setSettings(next);
+    db.saveSettings(next).catch(fail);
+    if ("high" in change || "accuracy" in change) session.stopGPS();
+  }
+  async function pair(k: Device) {
+    if (devices.current.has(k)) {
+      devices.current.get(k)!();
+      return;
+    }
+    const clear = () => {
+      devices.current.delete(k);
+      setConnected([...devices.current.keys()]);
+      const data = session.sensor.current;
+      if (k === "Heart rate") delete data.heart;
+      if (k === "Power") delete data.power;
+      if (k === "Speed / cadence") {
+        delete data.wheelSpeed;
+        delete data.cadence;
+      }
+    };
+    const disconnect = await connect(k, s.wheel, session.updateSensor, clear);
+    devices.current.set(k, disconnect);
+    setConnected([...devices.current.keys()]);
+  }
+  async function importRoute(file: File) {
+    const route = parseGPX(await file.text(), file.name);
+    await db.saveRoute(route);
+    setRoutes((prev) => [...prev, route]);
+    select(route);
+  }
+  async function discard() {
+    if (!r || !confirm("Discard this ride and all recorded points?")) return;
+    session.stopGPS();
+    session.blocked.current = true;
+    await session.queue.current;
+    await db.remove(r);
+    location.reload();
+  }
+  const date = new Date(now);
+  const week = periods(date);
+  const weekly = rides.filter((v) => v.start >= week.Week);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(week.Week);
+    day.setDate(day.getDate() + i);
+    return summary(
+      weekly.filter(
+        (v) => new Date(v.start).toDateString() === day.toDateString(),
+      ),
+    ).distance;
+  });
+  const totals = summary(weekly);
+  const gps = (
+    <button
+      disabled={!!r && !!fix}
+      className={"gps " + (fix ? "good" : "")}
+      onClick={() => {
+        if (fix) {
+          session.stopGPS();
+          return;
+        }
+        session.gps();
+        if (status === "GPS denied")
+          notify("Allow location access in your browser settings.");
+      }}
+    >
+      <LocateFixed size={16} />
+      {status}
+    </button>
+  );
+  const startButton = (
+    <button disabled={!ready} className="primary" onClick={begin}>
+      <Play size={19} fill="currentColor" />
+      Start ride
+    </button>
+  );
+  const routeButton = (
+    <button
+      className="row route"
+      onClick={() => {
+        showLibrary(true);
+        window.scrollTo(0, 0);
+      }}
+    >
+      <span className="badge">
+        <Road />
+      </span>
+      <span>
+        Saved routes
+        <small>
+          {routes.length ? routes.length + " saved" : "Import a GPX route"}
+        </small>
+      </span>
+      <ChevronRight />
+    </button>
+  );
+  const home = (
+    <>
+      <div className="greeting">
+        <h1>
+          Good{" "}
+          {date.getHours() < 12
+            ? "morning"
+            : date.getHours() < 18
+              ? "afternoon"
+              : "evening"}
+          {s.name ? ", " + s.name : ""}
+        </h1>
+        <small>
+          {date.toLocaleDateString("en-GB", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          })}
+        </small>
+      </div>
+      <section className="hero">
+        <h2>Ready to ride?</h2>
+        {startButton}
+      </section>
+      <section className="weekly">
+        <div className="bar">
+          <h2>This week</h2>
+          <small>
+            {weekly.length} {weekly.length === 1 ? "ride" : "rides"}
+          </small>
+        </div>
+        <div className="week">
+          <div>
+            <strong>
+              {((totals.distance * u.factor) / 1000).toFixed(1)}{" "}
+              <small>{u.d}</small>
+            </strong>
+            <small>{timer(totals.moving)} moving</small>
+          </div>
+          <div className="chart">
+            {days.map((d, i) => (
+              <div
+                key={i}
+                aria-label={
+                  [
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                    "Sunday",
+                  ][i] +
+                  " " +
+                  ((d * u.factor) / 1000).toFixed(1) +
+                  " " +
+                  u.d
+                }
+              >
+                <div className="column">
+                  <i
+                    style={{
+                      height:
+                        Math.max(4, (d / Math.max(1, ...days)) * 100) + "%",
+                      background: d ? "var(--accent)" : undefined,
+                    }}
+                  />
+                </div>
+                <small className={i === (date.getDay() + 6) % 7 ? "today" : ""}>
+                  {"MTWTFSS"[i]}
+                </small>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section>
+        <h2>Today</h2>
+        <Totals s={s} rides={rides.filter((v) => v.start >= week.Today)} />
+      </section>
+      {routeButton}
+      <div className="bar">
+        <h2>Recent activities</h2>
+        <button className="link" onClick={() => reset("History")}>
+          See all <ChevronRight size={16} />
+        </button>
+      </div>
+      <Rows rides={rides.slice(0, 3)} s={s} open={(v) => open(v).catch(fail)} />
+      <section>
+        <h2>All time · {rides.length} rides</h2>
+        <Totals rides={rides} s={s} all />
+      </section>
+    </>
+  );
+  const routeList = (
+    <>
+      <h1>Saved routes</h1>
+      <label className="button primary">
+        <Plus />
+        Import GPX
+        <input
+          type="file"
+          hidden
+          accept=".gpx,application/gpx+xml"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) importRoute(f).catch(fail);
+            e.target.value = "";
+          }}
+        />
+      </label>
+      {routes.length ? (
+        <section>
+          {routes.map((v) => (
+            <button key={v.id} className="row" onClick={() => select(v)}>
+              <Road />
+              <span>{v.name}</span>
+              {((length(v.line) * u.factor) / 1000).toFixed(1)} {u.d}
+              <ChevronRight />
+            </button>
+          ))}
+        </section>
+      ) : (
+        <section className="empty">
+          <MapPinned />
+          Import a GPX file to follow a route.
+        </section>
+      )}
+    </>
+  );
+  const routeView = selected && (
+    <>
+      <h1>{selected.name}</h1>
+      <small>
+        {((length(selected.line) * u.factor) / 1000).toFixed(2)} {u.d}
+      </small>
+      <MapView line={selected.line} tiles={s.tiles} />
+      {startButton}
+      <div className="actions">
+        <button onClick={() => gpx(selected.name, selected.line)}>
+          Export GPX
+        </button>
+        <button
+          className="danger"
+          onClick={async () => {
+            if (confirm("Delete this saved route?")) {
+              await db.deleteRoute(selected.id).catch(fail);
+              refresh().catch(fail);
+              select(undefined);
+            }
+          }}
+        >
+          Delete
+        </button>
+      </div>
+    </>
+  );
+  const rideView = (
+    <>
+      <h1>Ride</h1>
+      <MapView fix={fix} tiles={s.tiles} />
+      <section>
+        <div className="bar">
+          <h2>Free ride</h2>
+          {fix && <small>±{Math.round(fix.accuracy)} m</small>}
+        </div>
+        <p>
+          Keep the screen unlocked and Pace visible. Recording pauses when you
+          leave the app.
+        </p>
+        {startButton}
+      </section>
+      {routeButton}
+    </>
+  );
+  function dashboard(r: Ride) {
+    const layout = s.pages[page];
+    const live = r.state === "recording" && fix;
+    const speed = live ? (session.live.wheelSpeed ?? r.last?.speed) : undefined;
+    const fmt = (v: number | undefined, factor = 1, digits = 0) =>
+      v == null ? "—" : (v * factor).toFixed(digits);
+    const data = {
+      Speed: [fmt(speed, u.factor * 3.6, 1), u.s],
+      Distance: [fmt(r.distance, u.factor / 1000, 2), u.d],
+      Elapsed: [timer(elapsed(r, now)), ""],
+      Moving: [timer(r.moving), ""],
+      Average: [fmt(average(r.distance, r.moving), u.factor, 1), u.s],
+      Maximum: [fmt(r.max, u.factor, 1), u.s],
+      Elevation: [fmt(fix?.alt, u.height), u.h],
+      Ascent: [fmt(r.gain, u.height), u.h],
+      Descent: [fmt(r.loss, u.height), u.h],
+      Gradient: [fmt(live ? r.grade : undefined, 1, 1), "%"],
+      Accuracy: [fmt(fix?.accuracy, u.height), u.h],
+      Clock: [
+        date.toLocaleTimeString("en-GB", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+        "",
+      ],
+      "Heart rate": [fmt(session.live.heart), "bpm"],
+      Cadence: [fmt(session.live.cadence), "rpm"],
+      Power: [fmt(session.live.power), "W"],
+    };
+    const guide = selected && fix && remaining(selected.line, fix);
+    const paused = r.state === "paused";
+    return (
+      <main className="dashboard" data-theme={s.dashboard}>
+        <div className="bar">
+          <b>
+            {paused
+              ? r.automatic
+                ? "Auto-paused"
+                : "Paused"
+              : r.state === "finished"
+                ? "Saving…"
+                : "Recording"}
+          </b>
+          {gps}
+          <small>{session.wake ? "Screen awake" : data.Clock[0]}</small>
+        </div>
+        {recovery && (
+          <section>
+            Recovered the saved ride. Tracking resumes when you tap Resume.
+          </section>
+        )}
+        {guide && (
+          <div className="bar">
+            <b>
+              {guide.gap > Math.max(50, fix!.accuracy * 2)
+                ? "Off route"
+                : "On route"}
+            </b>
+            {fmt(guide.remaining, u.factor / 1000, 2)} {u.d} left
+          </div>
+        )}
+        <div
+          className="metrics"
+          style={{
+            gridTemplateColumns: "repeat(" + layout.columns + ",minmax(0,1fr))",
+            fontSize: layout.size + "em",
+          }}
+        >
+          {layout.fields.map((f) => (
+            <section key={f}>
+              <small>
+                {f} {data[f][1]}
+              </small>
+              <strong>{data[f][0]}</strong>
+            </section>
+          ))}
+        </div>
+        {layout.map && (
+          <MapView
+            line={selected?.line}
+            track={track.current}
+            fix={fix}
+            tiles={s.tiles}
+          />
+        )}
+        <div className="controls">
+          {s.pages.length > 1 && (
+            <div className="pills">
+              {s.pages.map((_, i) => (
+                <button
+                  key={i}
+                  aria-pressed={i === page}
+                  disabled={!paused && (speed ?? 0) > 0.4}
+                  onClick={() => setPage(i)}
+                >
+                  Page {i + 1}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="actions">
+            <button
+              className="primary"
+              disabled={r.state === "finished"}
+              onClick={() => {
+                setRecovery(false);
+                session.change(paused ? "recording" : "paused");
+              }}
+            >
+              {paused ? <Play /> : <Pause />}
+              {paused ? "Resume" : "Pause"}
+            </button>
+            <button
+              disabled={r.state === "finished"}
+              onClick={() => {
+                if (confirm("Finish and save this ride?"))
+                  session.change("finished");
+              }}
+            >
+              <Square size={18} />
+              Finish
+            </button>
+            {paused && (
+              <button className="danger" onClick={() => discard().catch(fail)}>
+                Discard
+              </button>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
+  const back = detail || library || selected;
+  return (
+    <div data-theme={s.theme}>
+      {r ? (
+        dashboard(r)
+      ) : (
+        <>
+          <main>
+            <header>
+              <div className="brand">
+                <img src="./icon-192.png" alt="" />
+                Pace
+              </div>
+              {gps}
+            </header>
+            {back && (
+              <button
+                className="link"
+                onClick={() => {
+                  if (detail) setDetail(undefined);
+                  else if (selected) select(undefined);
+                  else showLibrary(false);
+                }}
+              >
+                <ChevronLeft />
+                Back
+              </button>
+            )}
+            {detail ? (
+              <Detail
+                r={detail}
+                track={track.current}
+                s={s}
+                rename={async () => {
+                  const name = prompt("Ride name", detail.name)
+                    ?.trim()
+                    .slice(0, 100);
+                  if (name) {
+                    const next = { ...detail, name };
+                    await db.record(next, detail);
+                    setDetail(next);
+                    await refresh();
+                  }
+                }}
+                erase={async () => {
+                  if (confirm("Permanently delete this ride?")) {
+                    await db.remove(detail);
+                    setDetail(undefined);
+                    await refresh();
+                  }
+                }}
+              />
+            ) : selected ? (
+              routeView
+            ) : library ? (
+              routeList
+            ) : tab === "Home" ? (
+              home
+            ) : tab === "Ride" ? (
+              rideView
+            ) : tab === "History" ? (
+              <History s={s} rides={rides} open={(v) => open(v).catch(fail)} />
+            ) : (
+              <Preferences
+                s={s}
+                update={update}
+                connected={connected}
+                pair={(k) => pair(k).catch(fail)}
+                backup={() =>
+                  db
+                    .exportData()
+                    .then((data) => download("pace-backup.json", data))
+                    .catch(fail)
+                }
+                restore={(file) => {
+                  if (
+                    confirm(
+                      "Import rides and routes and replace your preferences?",
+                    )
+                  )
+                    file
+                      .text()
+                      .then(db.restore)
+                      .then(refresh)
+                      .then(() => notify("Backup restored"))
+                      .catch(() =>
+                        notify(
+                          "Unable to restore this backup. Check the file and available storage.",
+                        ),
+                      );
+                }}
+              />
+            )}
+          </main>
+          <nav>
+            {(Object.keys(tabs) as Tab[]).map((t) => {
+              const Icon = tabs[t];
+              return (
+                <button
+                  key={t}
+                  aria-current={tab === t ? "page" : undefined}
+                  onClick={() => reset(t)}
+                >
+                  <Icon />
+                  {t}
+                </button>
+              );
+            })}
+          </nav>
+        </>
+      )}
+      {message && (
+        <div role="alert">
+          {message}
+          <button onClick={() => notify("")}>Close</button>
+        </div>
+      )}
+    </div>
+  );
+}
+window.addEventListener("unhandledrejection", (e) => {
+  alert("Operation failed. Check local storage and reload.");
+  console.error(e.reason);
+});
+createRoot(document.getElementById("root")!).render(<App />);
+if (import.meta.env.PROD && "serviceWorker" in navigator)
+  navigator.serviceWorker.register("./sw.js").catch(console.error);
