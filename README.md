@@ -23,6 +23,14 @@ Open the localhost URL printed by Vite. The development server bypasses the serv
 - History includes date and text filters, weekly, monthly and yearly totals, maps, splits and charts. Tap an activity to rename, delete or export its GPX.
 - Settings supports metric and imperial units, system or manual themes, GPS accuracy and wake lock. Compatible browsers can pair BLE heart rate, cycling speed and cadence, or power sensors. iPhone Safari generally lacks Web Bluetooth. GPS is sufficient for a ride. Set wheel circumference before pairing a speed sensor.
 
+## Coach
+
+Open Coach from the home screen or the floating navigation bar. Choose how you feel for a suggestion today. The check-in stays in memory until you close or reload Pace, and expires at local midnight.
+
+Training trends compare distance, moving time and climbing over four consecutive seven-day periods ending today. Cycling base describes how frequently you ride. It uses completed rides with recorded movement and cannot measure physiological fitness or recovery.
+
+Choose a goal, time per ride and available days. Add an existing ride for the coming Monday–Sunday if you have one. Plans use average weekly moving time over the last 28 days, recent workload changes and your check-in. Your planned ride counts toward the total. With no history, Pace offers short starter rides. Preferences are stored locally and included in backups. Planned rides apply only to the selected week.
+
 ## Privacy and offline use
 
 The first online production visit installs the application shell. Once installed, history, settings and GPS recording work offline while the browser is active and location fixes are available. The service worker excludes external tiles. Online maps request nearby tiles from [OpenStreetMap](https://www.openstreetmap.org/copyright), which can reveal the viewed area and IP address. Tile availability depends on the network and provider.

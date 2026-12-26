@@ -1,5 +1,6 @@
 import { openDB, type DBSchema } from "idb";
 import { z } from "zod";
+import { defaultPlan, goals } from "./plan";
 import {
   defaults,
   fields,
@@ -32,7 +33,7 @@ export async function load() {
   return {
     rides: rides.sort((a, b) => b.start - a.start),
     routes,
-    settings: settings ?? defaults,
+    settings: { ...defaults, ...settings },
   };
 }
 export const saveSettings = async (s: Settings) =>
@@ -118,6 +119,19 @@ const backup = z.object({
     }),
   ),
   settings: z.object({
+    plan: z
+      .object({
+        goal: z.enum(goals),
+        days: z
+          .array(n.int().max(6))
+          .max(7)
+          .refine((a) => new Set(a).size === a.length),
+        minutes: n.int().min(15).max(60),
+        booked: z.number().int().min(-1).max(6),
+        bookedWeek: n.int().max(8640000000000000),
+        duration: n.int().min(15).max(240),
+      })
+      .default(defaultPlan),
     name: z.string().max(30),
     theme: z.enum(["system", "light", "dark"]),
     dashboard: z.enum(["system", "light", "dark"]),
