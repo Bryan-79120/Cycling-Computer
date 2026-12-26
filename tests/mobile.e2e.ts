@@ -70,7 +70,7 @@ test("recover and finish offline", async ({ page, context, browserName }) => {
     timeout: 8000,
   });
   await page.getByText("Pause", { exact: true }).click();
-  await page.getByText("Page 2").click();
+  await page.getByText("More metrics").click();
   await page.getByText("Resume").click();
   await page.waitForTimeout(400);
   if (webkit) await context.request.post("/disconnect");
@@ -233,12 +233,22 @@ test("record, repeat and compare a circuit with a drawn map", async ({
   ).toHaveCount(2);
 });
 
-test("join a challenge, view score and start a suggested workout", async ({
+test("automatic challenges, view score and start a suggested workout", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.getByText("Badges & challenges").click();
-  await page.getByRole("button", { name: "Join Two days out" }).click();
+  await expect(page.getByRole("button", { name: /Join/ })).toHaveCount(0);
+  await expect(page.getByText("Monthly challenge")).toBeVisible();
+  await page.getByRole("button", { name: /View .* badge/ }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await page.getByText("Badges & challenges").click();
+  await expect(
+    page.getByRole("progressbar", { name: "Monthly ride days" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("progressbar", { name: "Two days out progress" }),
   ).toHaveAttribute("value", "0");

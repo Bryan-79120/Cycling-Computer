@@ -31,10 +31,25 @@ export async function load() {
     d.getAll("routes"),
     d.get("settings", "prefs"),
   ]);
+  const prefs = { ...defaults, ...settings };
+  // Only migrate the previous standard layout. Keep custom fields intact.
+  const [first, second] = prefs.pages;
+  if (
+    first.fields.join(",") ===
+      "Speed,Distance,Elapsed,Average,Ascent,Energy,Moving" &&
+    second?.fields.join(",") ===
+      "Speed,Moving,Maximum,Elevation,Descent,Gradient,Accuracy,Clock,Heart rate,Cadence,Power"
+  ) {
+    prefs.pages = [
+      { ...first, fields: defaults.pages[0].fields },
+      { ...second, fields: defaults.pages[1].fields },
+      ...prefs.pages.slice(2),
+    ];
+  }
   return {
     rides: rides.sort((a, b) => b.start - a.start),
     routes,
-    settings: { ...defaults, ...settings },
+    settings: prefs,
   };
 }
 export const saveSettings = async (s: Settings) =>
@@ -146,6 +161,12 @@ const backup = z.object({
     }),
   ),
   settings: z.object({
+    monthlyGoals: z
+      .record(
+        z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+        z.object({ target: n.int().min(1).max(31), previous: n.int().max(31) }),
+      )
+      .default({}),
     challenges: z
       .object({
         days: n.optional(),
@@ -237,6 +258,8 @@ export async function restore(data: string) {
     for (const [i, p] of points.entries())
       await tx.objectStore("points").add(p, [r.id, i + 1]);
   }
+  const saved = await tx.objectStore("settings").get("prefs");
+  settings.monthlyGoals = { ...saved?.monthlyGoals, ...settings.monthlyGoals };
   await tx.objectStore("settings").put(settings, "prefs");
   await tx.done;
 }

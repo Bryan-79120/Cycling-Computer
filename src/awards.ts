@@ -1,5 +1,6 @@
-import { type Ride } from "./model";
+import { periods, type Ride } from "./model";
 import { offsetDay } from "./training";
+
 export const challenges = [
   {
     id: "days",
@@ -21,11 +22,61 @@ export const challenges = [
   },
 ] as const;
 export type ChallengeId = (typeof challenges)[number]["id"];
+// Older backups contain the start of an optional seven-day challenge.
 export type Entries = Partial<Record<ChallengeId, number>>;
-export function awards(rides: Ride[], entries: Entries, now: number) {
-  const active = rides.filter(
-    (r) => r.state === "finished" && r.moving > 0 && r.distance > 0,
+export type MonthlyGoals = Record<string, { target: number; previous: number }>;
+export const monthKey = (date: Date) =>
+  date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
+const monthName = (date: Date) =>
+  date.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+const cycleDay = (r: Ride) => new Date(r.start).toDateString();
+const isRide = (r: Ride) =>
+  r.state === "finished" && r.moving > 0 && r.distance > 0;
+const completed = (r: Ride) =>
+  r.workout && r.moving >= r.workout.minutes * 60000;
+const rideDays = (rides: Ride[]) => new Set(rides.map(cycleDay)).size;
+
+export function monthlyGoal(rides: Ride[], date: Date) {
+  const start = +new Date(date.getFullYear(), date.getMonth(), 1);
+  const prior = +new Date(date.getFullYear(), date.getMonth() - 1, 1);
+  const previous = rideDays(
+    rides.filter((r) => isRide(r) && r.start >= prior && r.start < start),
   );
+  const limit = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  // Match the rider's last month. New riders start with one day per week,
+  // scaled to the remaining days if they open Pace partway through a month.
+  const target = previous
+    ? Math.min(previous, limit)
+    : Math.ceil((limit - date.getDate() + 1) / 7);
+  return { target, previous };
+}
+function weeklyAwards(rides: Ride[], start: number) {
+  const values = {
+    days: rideDays(rides),
+    routes: new Set(
+      rides
+        .filter((r) => r.route && r.progress?.along && r.progress.gap <= 40)
+        .map((r) => r.route),
+    ).size,
+    workouts: rides.filter(completed).length,
+  };
+  return challenges.map((c, i) => ({
+    ...c,
+    art: i + 6,
+    progress: Math.min(values[c.id], c.target),
+    earned: values[c.id] >= c.target,
+    start,
+  }));
+}
+export function awards(
+  rides: Ride[],
+  entries: Entries,
+  now: number,
+  goals: MonthlyGoals = {},
+) {
+  const active = rides.filter((r) => isRide(r) && r.start <= now);
+  const date = new Date(now);
+  const { Week, Month } = periods(date);
   const milestones = [
     {
       name: "First ride",
@@ -55,48 +106,70 @@ export function awards(rides: Ride[], entries: Entries, now: number) {
     {
       name: "First workout",
       description: "Finish a suggested ride",
-      earned: active.some(
-        (r) => r.workout && r.moving >= r.workout.minutes * 60000,
-      ),
+      earned: active.some(completed),
     },
-  ];
-  const weekly = challenges.map((c) => {
-    const started = entries[c.id];
-    const end = started == null ? undefined : offsetDay(started, 7);
-    const eligible = active.filter(
-      (r) =>
-        started != null &&
-        end != null &&
-        r.start >= started &&
-        r.start < end &&
-        r.start <= now,
-    );
-    const value =
-      c.id === "days"
-        ? new Set(eligible.map((r) => new Date(r.start).toDateString())).size
-        : c.id === "routes"
-          ? new Set(
-              eligible
-                .filter(
-                  (r) => r.route && r.progress?.along && r.progress.gap <= 40,
-                )
-                .map((r) => r.route),
-            ).size
-          : eligible.filter(
-              (r) => r.workout && r.moving >= r.workout.minutes * 60000,
-            ).length;
+  ].map((m, art) => ({ ...m, art }));
+  const weeks = new Map<number, Ride[]>();
+  const months = new Map<number, Ride[]>();
+  for (const ride of active) {
+    const { Week, Month } = periods(new Date(ride.start));
+    if (!weeks.has(Week)) weeks.set(Week, []);
+    weeks.get(Week)!.push(ride);
+    if (!months.has(Month)) months.set(Month, []);
+    months.get(Month)!.push(ride);
+  }
+  const weekly = weeklyAwards(weeks.get(Week) ?? [], Week);
+  const monthAward = (start: number) => {
+    const d = new Date(start);
+    const goal =
+      goals[monthKey(d)] ?? monthlyGoal(active, start === Month ? date : d);
+    const progress = rideDays(months.get(start) ?? []);
     return {
-      ...c,
-      earned: value >= c.target,
-      progress: Math.min(value, c.target),
-      end,
-      started,
-      expired: end != null && now >= end,
+      name: monthName(d),
+      description:
+        "Ride on " + goal.target + " " + (goal.target === 1 ? "day" : "days"),
+      art: 9 + (d.getMonth() % 3),
+      earned: progress >= goal.target,
+      progress,
+      start,
+      ...goal,
     };
-  });
+  };
+  const monthly = monthAward(Month);
+  const archive = [
+    ...Array.from(months.keys())
+      .filter((m) => m < Month && goals[monthKey(new Date(m))])
+      .map(monthAward),
+    ...Array.from(weeks)
+      .filter(([w]) => w < Week)
+      .flatMap(([w, list]) => weeklyAwards(list, w)),
+  ].filter((a) => a.earned);
+  // Keep an old rolling-window win if the same badge wasn't earned in the calendar week.
+  for (const c of challenges) {
+    const start = entries[c.id];
+    if (start == null || start > now) continue;
+    const end = offsetDay(start, 7);
+    const legacy = weeklyAwards(
+      active.filter((r) => r.start >= start && r.start < end),
+      start,
+    ).find((a) => a.id === c.id);
+    const week = periods(new Date(start)).Week;
+    if (
+      legacy?.earned &&
+      ![...archive, ...weekly].some(
+        (a) => a.art === legacy.art && a.start === week && a.earned,
+      )
+    )
+      archive.push(legacy);
+  }
+  archive.sort((a, b) => b.start - a.start);
   return {
     weekly,
+    monthly,
     milestones,
-    count: [...weekly, ...milestones].filter((a) => a.earned).length,
+    archive,
+    count:
+      archive.length +
+      [...weekly, ...milestones, monthly].filter((a) => a.earned).length,
   };
 }

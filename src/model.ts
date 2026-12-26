@@ -1,6 +1,6 @@
 import type { Progress } from "./course";
 import type { Workout } from "./workouts";
-import type { Entries } from "./awards";
+import type { Entries, MonthlyGoals } from "./awards";
 import { defaultPlan } from "./plan";
 export const fields = [
   "Speed",
@@ -30,6 +30,7 @@ export type Layout = {
 export const defaults = {
   plan: defaultPlan,
   challenges: {} as Entries,
+  monthlyGoals: {} as MonthlyGoals,
   name: "",
   theme: "dark",
   dashboard: "dark",
@@ -44,15 +45,7 @@ export const defaults = {
   wheel: 2105,
   pages: [
     {
-      fields: [
-        "Speed",
-        "Distance",
-        "Elapsed",
-        "Average",
-        "Ascent",
-        "Energy",
-        "Moving",
-      ],
+      fields: ["Speed", "Distance", "Elapsed", "Average", "Ascent"],
       columns: 2,
       size: 1,
       map: true,
@@ -61,6 +54,7 @@ export const defaults = {
       fields: [
         "Speed",
         "Moving",
+        "Energy",
         "Maximum",
         "Elevation",
         "Descent",

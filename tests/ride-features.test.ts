@@ -16,7 +16,7 @@ import {
   direction,
   directions,
 } from "../src/course";
-import { awards } from "../src/awards";
+import { awards, monthlyGoal, monthKey } from "../src/awards";
 import { readinessScore, training } from "../src/training";
 import { phase, suggestions } from "../src/workouts";
 import { defaultPlan } from "../src/plan";
@@ -86,24 +86,51 @@ test("mechanical kJ integrates power but excludes pauses and gaps", () => {
   expect(energy({ ...r, averageWatts: 100, moving: 3600000 })).toBe(360);
   expect(energy(start(now))).toBeUndefined();
 });
-test("challenge windows count distinct days and workouts only after joining", () => {
+test("weekly challenges count distinct days without enrolling", () => {
+  const monday = +new Date(2026, 10, 2, 9);
+  const first = { ...ride, start: monday };
   const second = {
     ...ride,
-    start: now + 86400000,
+    start: monday + 86400000,
     workout: { name: "Easy spin" as const, minutes: 15 },
     moving: 900000,
   };
-  const data = awards(
-    [ride, ride, second],
-    { days: now, workouts: now },
-    now + 2 * 86400000,
-  );
+  const data = awards([first, first, second], {}, monday + 2 * 86400000);
   expect(data.weekly[0].earned).toBe(true);
   expect(data.weekly[2].progress).toBe(1);
   expect(data.milestones[0].earned).toBe(true);
-  expect(
-    awards([ride], { days: now + 1 }, now + 86400000).weekly[0].progress,
-  ).toBe(0);
+  const next = awards([first, second], {}, monday + 7 * 86400000);
+  expect(next.weekly[0].progress).toBe(0);
+  expect(next.archive.some((item) => item.name === "Two days out")).toBe(true);
+});
+test("personal monthly target counts prior ride days, survives new rides and rolls over", () => {
+  const date = new Date(2026, 11, 5, 12);
+  const rides = [1, 3, 3, 10, 15, 18, 19].map((day) => ({
+    ...ride,
+    start: +new Date(2026, 10, day, 10),
+  }));
+  const goal = monthlyGoal(rides, date);
+  expect(goal.target).toBe(6);
+  expect(monthlyGoal([], date).target).toBe(4);
+  const current = [1, 2, 3, 4, 5, 5].map((day) => ({
+    ...ride,
+    start: +new Date(2026, 11, day, 10),
+  }));
+  const saved = { [monthKey(date)]: goal };
+  const result = awards(current, {}, +date, saved);
+  expect(result.monthly.progress).toBe(5);
+  expect(result.monthly.earned).toBe(false);
+  const rollover = awards(
+    [...current, { ...ride, start: +new Date(2026, 11, 29) }],
+    {},
+    +new Date(2027, 0, 2),
+    saved,
+  );
+  expect(rollover.monthly.target).toBe(6);
+  expect(rollover.monthly.progress).toBe(0);
+  expect(rollover.archive.some((item) => item.name === "December 2026")).toBe(
+    true,
+  );
 });
 test("workout steps and readiness", () => {
   const d = training([], now);
