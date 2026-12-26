@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   House,
+  Activity,
   Bike,
   History as Archive,
   Settings as Gear,
@@ -36,11 +37,23 @@ import { download, gpx, length, parseGPX, remaining } from "./routes";
 import { MapView } from "./Map";
 import { Totals, Rows, History, Detail } from "./Activity";
 import { Preferences } from "./Settings";
+import { Coach, CoachCard } from "./Coach";
+import { training } from "./training";
+import type { Feeling } from "./plan";
 import "./style.css";
 
-const tabs = { Home: House, Ride: Bike, History: Archive, Settings: Gear };
+const tabs = {
+  Home: House,
+  Ride: Bike,
+  Coach: Activity,
+  History: Archive,
+  Settings: Gear,
+};
 type Tab = keyof typeof tabs;
 function App() {
+  const [check, setCheck] = useState<{ day: number; feeling: Feeling }>();
+  const [savingPlan, setSavingPlan] = useState(false);
+  const planVersion = useRef(0);
   const [tab, setTab] = useState<Tab>("Home");
   const [s, setSettings] = useState(defaults);
   const [rides, setRides] = useState<Ride[]>([]);
@@ -121,7 +134,13 @@ function App() {
   function update(change: Partial<Settings>) {
     const next = { ...s, ...change };
     setSettings(next);
-    db.saveSettings(next).catch(fail);
+    const version = change.plan ? ++planVersion.current : 0;
+    if (version) setSavingPlan(true);
+    db.saveSettings(next)
+      .then(() => {
+        if (version === planVersion.current) setSavingPlan(false);
+      })
+      .catch(fail);
     if ("high" in change || "accuracy" in change) session.stopGPS();
   }
   async function pair(k: Device) {
@@ -160,6 +179,10 @@ function App() {
   }
   const date = new Date(now);
   const week = periods(date);
+  const data = useMemo(() => training(rides, now), [rides, week.Today]);
+  const feeling = check?.day === data.today ? check.feeling : undefined;
+  const plan =
+    s.plan.bookedWeek === data.monday ? s.plan : { ...s.plan, booked: -1 };
   const weekly = rides.filter((v) => v.start >= week.Week);
   const days = Array.from({ length: 7 }, (_, i) => {
     const day = new Date(week.Week);
@@ -239,6 +262,7 @@ function App() {
         <h2>Ready to ride?</h2>
         {startButton}
       </section>
+      <CoachCard data={data} feeling={feeling} open={() => reset("Coach")} />
       <section className="weekly">
         <div className="bar">
           <h2>This week</h2>
@@ -582,6 +606,16 @@ function App() {
               home
             ) : tab === "Ride" ? (
               rideView
+            ) : tab === "Coach" ? (
+              <Coach
+                data={data}
+                plan={plan}
+                update={(plan) => update({ plan })}
+                saving={savingPlan}
+                imperial={s.imperial}
+                feeling={feeling}
+                checkIn={(feeling) => setCheck({ day: data.today, feeling })}
+              />
             ) : tab === "History" ? (
               <History s={s} rides={rides} open={(v) => open(v).catch(fail)} />
             ) : (

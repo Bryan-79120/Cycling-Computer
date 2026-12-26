@@ -1,3 +1,4 @@
+import { defaultPlan } from "./plan";
 export const fields = [
   "Speed",
   "Distance",
@@ -23,6 +24,7 @@ export type Layout = {
   map: boolean;
 };
 export const defaults = {
+  plan: defaultPlan,
   name: "",
   theme: "system",
   dashboard: "system",

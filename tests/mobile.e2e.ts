@@ -13,7 +13,7 @@ for (const [width, height] of [
 ]) {
   test("navigation " + width, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    for (const name of ["Home", "History", "Settings", "Ride"]) {
+    for (const name of ["Home", "Coach", "History", "Settings", "Ride"]) {
       await page.getByRole("navigation").getByRole("button", { name }).click();
       await expect(page.locator("h1")).toBeVisible();
       expect(
@@ -24,6 +24,8 @@ for (const [width, height] of [
 }
 test("accessibility and layout", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText("Start ride")).toBeEnabled();
+  await page.waitForLoadState("networkidle");
   await page.screenshot({
     path: "test-results/home-" + test.info().project.name + ".png",
   });
@@ -105,4 +107,45 @@ test("GPX validation and route persistence", async ({ page }) => {
   await page.goto("./");
   await page.getByText("Saved routes").click();
   await expect(page.getByText("Loop")).toBeVisible();
+});
+
+test("coach adapts to check-in and saves preferences", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText("Training coach").click();
+  await expect(page.getByText("No recent rides")).toBeVisible();
+  await page.getByText("Tired", { exact: true }).click();
+  await expect(page.getByText("Take a rest day")).toBeVisible();
+  await expect(page.getByText("Recovery spin")).toHaveCount(1);
+  await page.getByText("Sore or unwell").click();
+  await expect(page.getByText("Rest today")).toBeVisible();
+  await expect(page.getByText("Rest", { exact: true })).toHaveCount(7);
+  await page.getByText("Fresh", { exact: true }).click();
+  await page.getByRole("button", { name: "Moving time", exact: true }).click();
+  await expect(page.locator(".trends strong")).toHaveText("0 min");
+  await page.getByLabel("Goal").selectOption("Ride farther");
+  await page.getByLabel("Planned ride").selectOption("5");
+  await page.getByLabel("Planned time").selectOption("45");
+  await expect(page.locator(".schedule")).toContainText("45 min");
+  await page.getByRole("button", { name: "Wed", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Plan saved");
+  await page.reload();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Coach" })
+    .click();
+  await expect(page.getByLabel("Goal")).toHaveValue("Ride farther");
+  await expect(page.getByLabel("Planned ride")).toHaveValue("5");
+  await expect(
+    page.getByRole("button", { name: "Wed", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("How do you feel today?")).toBeVisible();
+  await page.screenshot({
+    path: "test-results/coach-" + test.info().project.name + ".png",
+  });
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(
+    results.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
+  ).toEqual([]);
 });

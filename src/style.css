@@ -18,10 +18,21 @@ body {
   --accent: #c53e0e;
   --soft: #fff0e7;
   --green: #007761;
-  --glass: #ffffffed;
+  --glass: #ffffffc4;
+  --rim: #ffffffea;
+  --shine: #ffffff9c;
+  --tint: #d9f0fa;
+  --warm: #ffe2cf;
+  --mist: #c8ece2;
+  --edge: #314a6514;
+  --glass-ink: #234843;
   --shadow: 0 2px 9px #12342806;
   color: var(--ink);
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse at 12% 12%, var(--tint), transparent 50%),
+    radial-gradient(ellipse at 95% 23%, var(--warm), transparent 42%),
+    radial-gradient(ellipse at 27% 73%, var(--mist), transparent 56%), var(--bg);
+  background-attachment: fixed;
   color-scheme: light;
   min-height: 100dvh;
 }
@@ -34,7 +45,14 @@ body {
   --accent: #ff8050;
   --soft: #422619;
   --green: #74e1bc;
-  --glass: #1b2422f2;
+  --glass: #202f32d9;
+  --rim: #ffffff2e;
+  --shine: #ffffff10;
+  --tint: #19304c;
+  --warm: #382922;
+  --mist: #153932;
+  --edge: #06101f46;
+  --glass-ink: #b9f7e6;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -47,7 +65,14 @@ body {
     --accent: #ff8050;
     --soft: #422619;
     --green: #74e1bc;
-    --glass: #1b2422f2;
+    --glass: #202f32d9;
+    --rim: #ffffff2e;
+    --shine: #ffffff10;
+    --tint: #19304c;
+    --warm: #382922;
+    --mist: #153932;
+    --edge: #06101f46;
+    --glass-ink: #b9f7e6;
     color-scheme: dark;
   }
 }
@@ -173,7 +198,7 @@ p {
 section,
 .route {
   background: var(--card);
-  border-radius: 22px;
+  border-radius: 26px;
   padding: 19px;
   box-shadow: var(--shadow);
   min-width: 0;
@@ -202,9 +227,15 @@ section,
   border-radius: 16px;
 }
 .hero .primary {
-  background: #142d2b;
+  background: linear-gradient(135deg, #244742ec, #102e2bea);
+  border-radius: 32px;
+  border: 1px solid #ffffff73;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
   color: white;
-  box-shadow: 0 3px 8px #142d2b22;
+  box-shadow:
+    inset 0 1px 1px #ffffff5e,
+    0 5px 14px #142d2b38;
 }
 .week {
   margin-top: 15px;
@@ -336,15 +367,18 @@ strong small {
 }
 nav {
   position: fixed;
-  inset: auto 0 0;
+  inset: auto max(12px, env(safe-area-inset-right))
+    calc(12px + env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+  max-width: 560px;
+  margin: auto;
+  border-radius: 38px;
   z-index: 1100;
   display: flex;
   justify-content: center;
-  padding: 6px env(safe-area-inset-right)
-    calc(6px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  padding: 5px;
   background: var(--glass);
   backdrop-filter: blur(20px);
-  border-top: 1px solid var(--line);
 }
 nav button {
   color: var(--gray);
@@ -354,10 +388,17 @@ nav button {
   flex: 1;
   max-width: 175px;
   background: none;
-  padding: 6px;
+  padding: 7px 1px;
+  border-radius: 30px;
+  gap: 4px;
+  font-size: clamp(10px, 3vw, 12px);
 }
 nav button[aria-current] {
   color: var(--accent);
+  background: var(--soft);
+  box-shadow:
+    inset 0 1px 2px var(--shine),
+    0 1px 4px var(--edge);
 }
 .actions,
 .choices,
@@ -539,7 +580,7 @@ input[type="range"] {
 }
 @media (max-width: 370px) {
   main {
-    padding-inline: 12px;
+    padding-inline: max(12px, env(safe-area-inset-left));
     gap: 12px;
   }
   section {
@@ -622,5 +663,253 @@ input[type="range"] {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+}
+
+/* Keep the full-screen ride display opaque for outdoor use. */
+.dashboard {
+  background: var(--bg);
+}
+main:not(.dashboard) section:not(.hero),
+main:not(.dashboard) .route,
+header .gps,
+nav,
+.tools button {
+  background:
+    linear-gradient(145deg, var(--shine), transparent 58%), var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow:
+    inset 0 1px 1px var(--shine),
+    0 5px 15px var(--edge),
+    0 1px 3px var(--edge);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+}
+main:not(.dashboard) section:not(.hero) {
+  background:
+    linear-gradient(145deg, var(--shine), transparent 60%), var(--glass);
+}
+main:not(.dashboard) .row:not(.route) {
+  background: transparent;
+}
+.hero {
+  border-radius: 27px;
+  box-shadow:
+    inset 0 0 0 1px #fff9,
+    0 7px 20px var(--edge);
+}
+.greeting {
+  padding-inline: 3px;
+}
+.greeting h1 {
+  font-size: clamp(26px, 7.7vw, 35px);
+}
+button,
+.button {
+  transition:
+    transform 0.16s,
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+nav {
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+}
+nav button svg {
+  width: 22px;
+  height: 22px;
+}
+nav button[aria-current] svg {
+  stroke-width: 2.5;
+}
+header .gps {
+  border-radius: 26px;
+  min-height: 44px;
+}
+.column {
+  background: var(--edge);
+  border-radius: 9px;
+}
+.column i {
+  background: var(--line);
+  border-radius: 9px;
+}
+.coach-card .badge {
+  background: linear-gradient(155deg, #c5f4df, #a6d7ea);
+  color: #084e53;
+  box-shadow: inset 0 1px 2px #ffffffb3;
+}
+.coach-card small {
+  line-height: 1.35;
+}
+.coach-card > svg,
+.route > svg {
+  color: var(--gray);
+  width: 19px;
+}
+main:not(.dashboard) .check-in {
+  background:
+    linear-gradient(125deg, var(--mist), transparent 82%), var(--glass);
+}
+.check-in .bar svg,
+.trends .bar svg,
+.planning .bar svg {
+  color: var(--green);
+}
+.trends .pills {
+  margin-top: 14px;
+}
+.check-in .pills,
+.trends .pills {
+  margin-bottom: 14px;
+}
+.check-in .pills button,
+.trends .pills button,
+.availability button {
+  font-size: 13px;
+  padding: 8px 6px;
+  border-radius: 22px;
+}
+.check-in .pills button[aria-pressed="true"],
+.trends .pills button[aria-pressed="true"],
+.availability button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--card);
+  box-shadow: inset 0 1px 2px #fff3;
+}
+.advice {
+  margin: 16px 0;
+}
+.advice p {
+  margin: 5px 0;
+}
+.base > b {
+  font-size: 23px;
+  display: block;
+  letter-spacing: -0.7px;
+  margin: 14px 0;
+}
+.base p {
+  margin-bottom: 0;
+}
+.base-stats,
+.trend-bars,
+.availability {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.base-stats b {
+  display: block;
+  font-size: 19px;
+  margin-top: 6px;
+}
+.trends strong {
+  font-size: 30px;
+}
+.trend-bars {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 21px 0 12px;
+}
+.trend-bars > div {
+  display: grid;
+  gap: 9px;
+  justify-items: center;
+  text-align: center;
+  font-size: 13px;
+}
+.trend-track {
+  display: flex;
+  align-items: flex-end;
+  width: 60%;
+  height: 82px;
+  border-radius: 12px;
+  background: var(--edge);
+  overflow: hidden;
+}
+.trend-track i {
+  width: 100%;
+  background: linear-gradient(#39bfa8, #16777d);
+  border-radius: 12px;
+  transition: height 0.3s;
+}
+.trend-bars > div:last-child i {
+  background: linear-gradient(#ff9962, #f65820);
+}
+.availability {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.availability button {
+  background: var(--bg);
+  padding-inline: 0;
+  font-size: 12px;
+}
+.planning label {
+  font-weight: 500;
+}
+.planning select {
+  max-width: 62%;
+  padding: 8px;
+  font-size: 15px;
+}
+.schedule .session {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 54px 22px 1fr auto;
+  gap: 10px;
+  border-top: 1px solid var(--edge);
+  padding: 14px 0;
+  font-size: 14px;
+  color: var(--gray);
+}
+.session small {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.session svg {
+  width: 19px;
+}
+.session.active {
+  color: var(--ink);
+}
+.session.active svg {
+  color: var(--green);
+}
+.schedule > small {
+  margin-top: 12px;
+  line-height: 1.5;
+}
+@media (max-width: 370px) {
+  .check-in .pills button,
+  .trends .pills button,
+  .availability button {
+    font-size: 11px;
+    padding-inline: 2px;
+  }
+  .base-stats small,
+  .trend-bars small {
+    font-size: 11px;
+  }
+  .schedule .session {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .planning select {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-theme] {
+    --glass: var(--card);
+    --shine: transparent;
+    background: var(--bg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .button,
+  .trend-track i {
+    transition: none;
   }
 }
